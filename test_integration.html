@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>URL Shortener Integration Test</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+        h1 {
+            color: #1976d2;
+        }
+        .card {
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            padding: 16px;
+            margin-bottom: 16px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        button {
+            background-color: #1976d2;
+            color: white;
+            border: none;
+            padding: 8px 16px;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+        button:hover {
+            background-color: #1565c0;
+        }
+        input, textarea {
+            width: 100%;
+            padding: 8px;
+            margin-bottom: 16px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+        }
+        .result {
+            background-color: #f5f5f5;
+            padding: 16px;
+            border-radius: 4px;
+            margin-top: 16px;
+        }
+        .error {
+            color: #d32f2f;
+        }
+    </style>
+</head>
+<body>
+    <h1>URL Shortener Integration Test</h1>
+    
+    <div class="card">
+        <h2>Create Short URL</h2>
+        <div>
+            <label for="originalUrl">Original URL:</label>
+            <input type="text" id="originalUrl" placeholder="https://example.com/long/path" value="https://www.example.com/very/long/path/to/some/resource?param1=value1&param2=value2">
+        </div>
+        <div>
+            <label for="validity">Validity (minutes):</label>
+            <input type="number" id="validity" min="1" max="1440" value="30">
+        </div>
+        <div>
+            <label for="shortCode">Custom Short Code (optional):</label>
+            <input type="text" id="shortCode" placeholder="e.g., mycode123">
+        </div>
+        <button onclick="createShortUrl()">Shorten URL</button>
+        
+        <div id="createResult" class="result" style="display: none;"></div>
+    </div>
+    
+    <div class="card">
+        <h2>Get URL Statistics</h2>
+        <div>
+            <label for="statsShortCode">Short Code:</label>
+            <input type="text" id="statsShortCode" placeholder="Enter short code">
+        </div>
+        <button onclick="getStatistics()">Get Statistics</button>
+        
+        <div id="statsResult" class="result" style="display: none;"></div>
+    </div>
+    
+    <script>
+        // Backend API URL
+        const API_URL = 'http://localhost:5000';
+        
+        // Create Short URL
+        async function createShortUrl() {
+            const originalUrl = document.getElementById('originalUrl').value;
+            const validity = parseInt(document.getElementById('validity').value);
+            const shortCode = document.getElementById('shortCode').value;
+            
+            const resultDiv = document.getElementById('createResult');
+            resultDiv.innerHTML = 'Processing...';
+            resultDiv.style.display = 'block';
+            resultDiv.className = 'result';
+            
+            try {
+                const payload = {
+                    url: originalUrl,
+                    validity: validity
+                };
+                
+                if (shortCode) {
+                    payload.shortcode = shortCode;
+                }
+                
+                const response = await fetch(`${API_URL}/shorturl`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify(payload)
+                });
+                
+                const data = await response.json();
+                
+                if (response.ok) {
+                    resultDiv.innerHTML = `
+                        <h3>Success!</h3>
+                        <p><strong>Short URL:</strong> <a href="${data.shortLink}" target="_blank">${data.shortLink}</a></p>
+                        <p><strong>Expires:</strong> ${new Date(data.expiry).toLocaleString()}</p>
+                    `;
+                } else {
+                    resultDiv.innerHTML = `<h3 class="error">Error: ${data.error}</h3>`;
+                    resultDiv.className = 'result error';
+                }
+            } catch (error) {
+                resultDiv.innerHTML = `<h3 class="error">Error: ${error.message}</h3>`;
+                resultDiv.className = 'result error';
+            }
+        }
+        
+        // Get URL Statistics
+        async function getStatistics() {
+            const shortCode = document.getElementById('statsShortCode').value;
+            
+            if (!shortCode) {
+                alert('Please enter a short code');
+                return;
+            }
+            
+            const resultDiv = document.getElementById('statsResult');
+            resultDiv.innerHTML = 'Loading statistics...';
+            resultDiv.style.display = 'block';
+            resultDiv.className = 'result';
+            
+            try {
+                const response = await fetch(`${API_URL}/shorturl/${shortCode}/stats`);
+                const data = await response.json();
+                
+                if (response.ok) {
+                    let clicksHtml = '<p>No clicks recorded yet.</p>';
+                    
+                    if (data.clickDetails && data.clickDetails.length > 0) {
+                        clicksHtml = `
+                            <h4>Click Details:</h4>
+                            <ul>
+                                ${data.clickDetails.map(click => `
+                                    <li>
+                                        <strong>Time:</strong> ${new Date(click.timestamp).toLocaleString()}<br>
+                                        <strong>Referrer:</strong> ${click.referrer}<br>
+                                        <strong>User Agent:</strong> ${click.user_agent.substring(0, 50)}...<br>
+                                        <strong>IP:</strong> ${click.ip}
+                                    </li>
+                                `).join('')}
+                            </ul>
+                        `;
+                    }
+                    
+                    resultDiv.innerHTML = `
+                        <h3>Statistics for ${shortCode}</h3>
+                        <p><strong>Original URL:</strong> ${data.originalUrl}</p>
+                        <p><strong>Created:</strong> ${new Date(data.created).toLocaleString()}</p>
+                        <p><strong>Expires:</strong> ${new Date(data.expiry).toLocaleString()}</p>
+                        <p><strong>Total Clicks:</strong> ${data.totalClicks}</p>
+                        ${clicksHtml}
+                    `;
+                } else {
+                    resultDiv.innerHTML = `<h3 class="error">Error: ${data.error}</h3>`;
+                    resultDiv.className = 'result error';
+                }
+            } catch (error) {
+                resultDiv.innerHTML = `<h3 class="error">Error: ${error.message}</h3>`;
+                resultDiv.className = 'result error';
+            }
+        }
+    </script>
+</body>
+</html>
